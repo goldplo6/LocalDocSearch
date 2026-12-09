@@ -41,9 +41,20 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: bash scripts/release-linux.sh
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
       - name: Build and smoke-test MCP
         shell: pwsh
-        run: ./scripts/package-mcp.ps1 -Rid $env:RELEASE_RID -Version $env:GITHUB_REF_NAME.Substring(1) -OutputRoot ./artifacts/releases/mcp
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          try {
+            ./scripts/package-mcp.ps1 -Rid $env:RELEASE_RID -Version $version -OutputRoot ./artifacts/releases/mcp
+          } catch {
+            $message = $_.Exception.Message.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+            Write-Host "::error title=MCP packaging::$message"
+            throw
+          }
       - name: Stage only downloadable archives
         shell: pwsh
         run: |
