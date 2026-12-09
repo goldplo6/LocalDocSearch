@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
+    <OutputType>Exe</OutputType>
     <AssemblyName>DocSearch</AssemblyName>
     <RootNamespace>LocalDocSearch.Desktop</RootNamespace>
     <TargetFramework>net10.0</TargetFramework>
@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/app-icon.ico;Assets/app-icon.png" />
+    <Compile Include="../LocalDocSearch.Cli/SearchCommand.cs" Link="SearchCommand.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

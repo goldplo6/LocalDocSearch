@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/LocalDocSearch.Core/LocalDocSearch.Core.csproj" />
+    <Project Path="src/LocalDocSearch.Cli/LocalDocSearch.Cli.csproj" />
     <Project Path="src/LocalDocSearch.Extractors/LocalDocSearch.Extractors.csproj" />
     <Project Path="src/LocalDocSearch.Desktop/LocalDocSearch.Desktop.csproj" />
     <Project Path="src/LocalDocSearch.Settings/LocalDocSearch.Settings.csproj" />
