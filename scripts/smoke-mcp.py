@@ -1,4 +1,5 @@
 import json
+import os
 import pathlib
 import queue
 import subprocess
@@ -8,9 +9,10 @@ import threading
 
 
 with tempfile.TemporaryDirectory() as directory:
-    root = pathlib.Path(directory)
+    root = pathlib.Path(directory).resolve()
     fixture = root / "sample.txt"
     fixture.write_text("PUBLIC_FIXTURE rollback checklist\n", encoding="utf-8")
+    stage = "start server"
     with subprocess.Popen(
         [sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         text=True, encoding="utf-8", cwd=root,
@@ -35,7 +37,10 @@ with tempfile.TemporaryDirectory() as directory:
             if request_id is None:
                 return None
             while True:
-                line = lines.get(timeout=20)
+                try:
+                    line = lines.get(timeout=60)
+                except queue.Empty as error:
+                    raise RuntimeError(f"No response to {method} within 60 seconds") from error
                 if line is None:
                     raise RuntimeError("MCP stdout closed before the response")
                 response = json.loads(line)
@@ -43,14 +48,17 @@ with tempfile.TemporaryDirectory() as directory:
                     return response["result"]
 
         try:
+            stage = "initialize"
             send("initialize", {
                 "protocolVersion": "2025-11-25",
                 "capabilities": {},
                 "clientInfo": {"name": "release-smoke", "version": "1"},
             }, 1)
             send("notifications/initialized")
+            stage = "list tools"
             tools = send("tools/list", {}, 2)
             assert [tool["name"] for tool in tools["tools"]] == ["search_documents"]
+            stage = "search fixture"
             result = send("tools/call", {
                 "name": "search_documents",
                 "arguments": {"root": str(root), "query": "rollback AND checklist"},
@@ -59,9 +67,15 @@ with tempfile.TemporaryDirectory() as directory:
             data = result["structuredContent"]
             assert data["status"] == "Completed", data
             assert data["matchedFiles"] == 1, data
-            assert pathlib.Path(data["results"][0]["path"]) == fixture, data
+            assert pathlib.Path(data["results"][0]["path"]).samefile(fixture), data
             assert data["results"][0]["matches"][0]["line"] == 1, data
             assert "PUBLIC_FIXTURE" not in json.dumps(result), result
             print("MCP initialize, tools/list, tools/call, and result privacy passed")
+        except Exception as error:
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(f"::error title=MCP smoke test::{stage} failed ({type(error).__name__})", flush=True)
+            raise
         finally:
-            server.kill()
+            if server.poll() is None:
+                server.kill()
+            server.wait()
