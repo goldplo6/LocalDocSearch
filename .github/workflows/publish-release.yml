@@ -1,0 +1,103 @@
+name: Publish Windows and Linux release
+
+on:
+  push:
+    tags:
+      - 'v*-rc.*'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          - os: windows-2022
+            rid: win-x64
+          - os: ubuntu-24.04
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      RELEASE_RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          global-json-file: global.json
+      - name: Build Windows desktop and CLI and run tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/bootstrap-sdk.ps1
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          ./scripts/release.ps1 -Version $version
+      - name: Build Linux CLI
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/release-linux.sh
+      - name: Build and smoke-test MCP
+        shell: pwsh
+        run: ./scripts/package-mcp.ps1 -Rid $env:RELEASE_RID -Version $env:GITHUB_REF_NAME.Substring(1) -OutputRoot ./artifacts/releases/mcp
+      - name: Stage only downloadable archives
+        shell: pwsh
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $rid = $env:RELEASE_RID
+          $cli = if ($rid -eq 'win-x64') { "LocalDocSearch-$version-win-x64" } else { 'LocalDocSearch-linux-x64' }
+          $extension = if ($rid -eq 'win-x64') { 'zip' } else { 'tar.gz' }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item "artifacts/releases/$cli/$cli.$extension" dist
+          Copy-Item "artifacts/releases/mcp/LocalDocSearch-MCP-$version-$rid.$extension" dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.rid }}
+          path: dist
+          if-no-files-found: error
+          compression-level: 0
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Publish verified archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          version=${GITHUB_REF_NAME#v}
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          assets=(
+            "LocalDocSearch-$version-win-x64.zip"
+            LocalDocSearch-linux-x64.tar.gz
+            "LocalDocSearch-MCP-$version-win-x64.zip"
+            "LocalDocSearch-MCP-$version-linux-x64.tar.gz"
+          )
+          for asset in "${assets[@]}"; do
+            case "$asset" in
+              *.zip) unzip -Z1 "$asset" > entries.txt ;;
+              *.tar.gz) tar -tzf "$asset" > entries.txt ;;
+            esac
+            if grep -Ei '(^|/)(samples|test-results|logs|build-input|\.git|\.memsearch|\.dsh-uploads)(/|$)' entries.txt; then
+              exit 1
+            fi
+          done
+          sha256sum -- "${assets[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
+            --title "LocalDocSearch $version" \
+            --notes $'Windows x64 desktop + CLI, Linux x64 CLI, and standalone MCP servers for both platforms.\n\nMCP uses local stdio and returns paths and match locations. See the README for client setup.' \
+            "${assets[@]}" SHA256SUMS.txt
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false

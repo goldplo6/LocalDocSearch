@@ -7,6 +7,12 @@ description: 使用 DocSearch 在 Windows 或 Linux 本地文件夹中执行关�
 
 适用请求：查找某个文件夹里包含指定文字的文档，按多个条件筛选文件，或定位原文中的匹配内容。
 
+## MCP 搜索
+
+如果客户端已连接 LocalDocSearch MCP 服务，优先调用 `search_documents(root, query)`，传入用户指定的目录和逻辑查询。工具返回搜索状态、计数、文件绝对路径和命中位置；不含匹配正文。遇到 Partial、Failed 或 Limited 状态时，明确说明搜索未完整完成。
+
+MCP 服务通过本机 stdio 运行。仅在用户需要设置服务时，指导其将客户端配置的 `command` 指向 `localdocsearch-mcp` 可执行文件；不要自行修改客户端配置或启动外部服务。
+
 ## 命令行搜索
 
 1. 确定用户指定的搜索目录和逻辑查询。从解压后的运行包目录执行对应平台的命令。将示例路径换成用户指定的目录。

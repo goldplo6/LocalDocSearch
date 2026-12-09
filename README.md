@@ -45,6 +45,34 @@ cd LocalDocSearch-linux-x64
 
 Linux 版也接受 `--cli`。日常查日志时可以运行 `./docsearch --root ./logs --query 'ERROR AND (timeout OR retry)'`。保留解压后的整个目录，便可从其他工作目录通过 `docsearch` 的绝对路径调用它。
 
+## MCP 服务
+
+MCP 服务通过本机 **stdio** 与支持 MCP 的客户端通信，不开放网络端口。它只提供只读工具 `search_documents(root, query)`，复用相同的搜索核心，返回搜索状态、统计、绝对路径和命中位置，不返回匹配正文。服务本身不写入所选目录，也不连接网络；MCP 客户端仍会收到查询参数与结果，是否转发给云端模型取决于客户端配置和所用模型。
+
+从 [GitHub Releases](https://github.com/goldplo6/LocalDocSearch/releases) 下载对应平台的 MCP 自包含包并解压。需要自行编译时，在仓库根目录运行对应命令：
+
+```powershell
+dotnet publish src/LocalDocSearch.Mcp -c Release -r win-x64 --self-contained true -o ./artifacts/localdocsearch-mcp
+```
+
+```bash
+dotnet publish src/LocalDocSearch.Mcp -c Release -r linux-x64 --self-contained true -o ./artifacts/localdocsearch-mcp
+```
+
+在 MCP 客户端的服务器配置中将 `command` 指向发布出的程序（Windows 为 `localdocsearch-mcp.exe`，Linux 为 `localdocsearch-mcp`），不需要额外参数。Claude Desktop 配置示例：
+
+```json
+{
+  "mcpServers": {
+    "localdocsearch": {
+      "command": "C:\\绝对路径\\artifacts\\localdocsearch-mcp\\localdocsearch-mcp.exe"
+    }
+  }
+}
+```
+
+重启客户端后即可调用 `search_documents`。把 `root` 限定为需要搜索的目录；MCP 服务会递归读取其中支持的文件格式。
+
 ## 两端共用的查询和输出
 
 CLI 递归扫描支持的文件格式，默认忽略大小写，使用严格 Unicode。查询支持关键词、`AND`／`OR` 和括号，含空格的关键词用双引号括起，例如 `'"项目 A" AND 预算'`。
