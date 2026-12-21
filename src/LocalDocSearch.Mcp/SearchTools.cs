@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 using LocalDocSearch.Core;
 using LocalDocSearch.Extractors;
 using ModelContextProtocol.Server;
@@ -67,6 +68,7 @@ public sealed class SearchTools
         long WarningCount,
         long SuppressedIssueCount,
         double ElapsedMilliseconds,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)]
         string? LimitReason,
         IReadOnlyList<SearchResult> Results);
 

@@ -26,6 +26,19 @@ with tempfile.TemporaryDirectory() as directory:
 
         threading.Thread(target=read_output, daemon=True).start()
 
+        def assert_schema(value, schema, path="$"):
+            if not isinstance(schema, dict):
+                return
+            if isinstance(value, dict):
+                for key in schema.get("required", []):
+                    assert key in value, f"{path} missing required key {key}"
+                for key, child in schema.get("properties", {}).items():
+                    if key in value:
+                        assert_schema(value[key], child, f"{path}.{key}")
+            elif isinstance(value, list) and isinstance(schema.get("items"), dict):
+                for index, item in enumerate(value):
+                    assert_schema(item, schema["items"], f"{path}[{index}]")
+
         def send(method, params=None, request_id=None):
             message = {"jsonrpc": "2.0", "method": method}
             if params is not None:
@@ -58,6 +71,7 @@ with tempfile.TemporaryDirectory() as directory:
             stage = "list tools"
             tools = send("tools/list", {}, 2)
             assert [tool["name"] for tool in tools["tools"]] == ["search_documents"]
+            output_schema = tools["tools"][0].get("outputSchema")
             stage = "search fixture"
             result = send("tools/call", {
                 "name": "search_documents",
@@ -66,6 +80,8 @@ with tempfile.TemporaryDirectory() as directory:
             assert not result.get("isError"), result
             data = result["structuredContent"]
             assert data["status"] == "Completed", data
+            if output_schema:
+                assert_schema(data, output_schema)
             assert data["matchedFiles"] == 1, data
             assert pathlib.Path(data["results"][0]["path"]).samefile(fixture), data
             assert data["results"][0]["matches"][0]["line"] == 1, data
